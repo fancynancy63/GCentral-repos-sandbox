@@ -1,6 +1,6 @@
-font-face {
+@font-face {
     font-family: mulish;
-    src: url('/fonts/Mulish-VariableFont_wght.ttf');
+    src: url('../fonts/Mulish-VariableFont_wght.ttf');
 }
 
 html {
