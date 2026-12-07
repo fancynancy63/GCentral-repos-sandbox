@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://fancynancy63.github.io/GCentral-repos-sandbox/sitemap.xml
