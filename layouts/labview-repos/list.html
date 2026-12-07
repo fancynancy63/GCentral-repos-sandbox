@@ -1,0 +1,420 @@
+{{ define "main" }}
+{{ $d := .Site.Data.labview_repos }}
+<article class="max-w-full" style="padding-bottom:11rem">
+  <header class="mt-5 max-w-prose">
+    <h1 class="mt-0 text-4xl font-extrabold text-neutral-900 dark:text-neutral">{{ .Title }}</h1>
+  </header>
+  <section class="prose mt-4 max-w-prose dark:prose-invert">{{ .Content }}</section>
+
+  {{ if not $d }}
+  <p class="mt-6 text-neutral-500">No data yet. Run <code>python3 scripts/fetch-labview-repos.py</code> to create <code>data/labview_repos.json</code>.</p>
+  {{ else }}
+  <div class="lvr-meta">
+    <span><strong>{{ $d.total }}</strong> repositories</span>
+    <span>Data fetched at <time datetime="{{ $d.fetched_at }}">{{ dateFormat "Jan 2, 2006 15:04 UTC" (time $d.fetched_at) }}</time></span>
+    <span>{{ if $d.token_used }}Authenticated with GITHUB_TOKEN{{ else }}No GITHUB_TOKEN: code searches skipped{{ end }}</span>
+  </div>
+  <ul class="lvr-queries">
+    {{ range $d.queries }}
+    <li><span class="lvr-pill lvr-{{ .status }}">{{ .status }}</span> <strong>{{ .label }}</strong>
+      {{ with .total_count }}: {{ lang.FormatNumber 0 . }} matches on GitHub, {{ end }}{{ if eq .status "ok" }}{{ .unique_repos }} repos kept{{ end }}
+      {{ with .note }}<span class="lvr-note">({{ . }})</span>{{ end }}</li>
+    {{ end }}
+  </ul>
+
+  <div class="lvr-full">
+  <form class="lvr-filters" onsubmit="return false" aria-label="Filter repositories">
+    <label>Search<input id="lvr-q" type="search" placeholder="Name, description, topic…"></label>
+    <label>Language<select id="lvr-lang"><option value="">All</option><option value="__none">(none)</option>
+      {{ range $d.languages }}<option value="{{ . }}">{{ . }}</option>{{ end }}</select></label>
+    <label>Matched by<select id="lvr-match"><option value="">Any query</option>
+      {{ range $d.queries }}<option value="{{ .id }}"{{ if ne .status "ok" }} disabled{{ end }}>{{ .label }}</option>{{ end }}</select></label>
+    <label>Min stars<input id="lvr-stars" type="number" min="0" step="1" value="0"></label>
+    <label>Sort by<select id="lvr-sort">
+      <option value="relevance" selected>LabVIEW relevance</option>
+      <option value="stars">Stars</option>
+      <option value="forks">Forks</option>
+      <option value="pushed">Last push</option>
+      <option value="updated">Last update</option>
+      <option value="created">Created</option>
+    </select></label>
+    <label>License
+      <div class="lvr-license-wrap">
+        <button type="button" id="lvr-license-btn" aria-haspopup="true" aria-expanded="false">Any license</button>
+        <div id="lvr-license-panel" class="lvr-license-panel" hidden role="group" aria-label="Filter by license"></div>
+      </div>
+    </label>
+    <div class="lvr-toggles">
+      <label class="lvr-check"><input id="lvr-hide-archived" type="checkbox" checked> Hide archived</label>
+      <label class="lvr-check"><input id="lvr-hide-forks" type="checkbox" checked> Hide forks</label>
+    </div>
+    <span id="lvr-count" class="lvr-count" aria-live="polite"></span>
+  </form>
+
+  <div class="lvr-wrap">
+  <table id="lvr-table" class="lvr-table">
+    <thead><tr>
+      <th data-key="name" data-type="str">Repo</th>
+      <th data-key="desc" data-type="str">Description</th>
+      <th data-key="lang" data-type="str">Language</th>
+      <th data-key="stars" data-type="num">Stars</th>
+      <th data-key="created" data-type="str">Created</th>
+      <th data-key="pushed" data-type="str">Last updated</th>
+      <th data-key="match" data-type="str">Matched by</th>
+    </tr></thead>
+    <tbody>
+    {{ range $d.repos }}
+    {{ $updated := .pushed_at | default .updated_at }}
+    <tr data-name="{{ lower .full_name }}" data-desc="{{ lower .description }}" data-topics="{{ lower (delimit .topics " ") }}"
+        data-lang="{{ .language }}" data-stars="{{ .stars }}" data-forks="{{ .forks }}"
+        data-created="{{ .created_at }}" data-pushed="{{ .pushed_at }}" data-updated="{{ .updated_at }}"
+        data-archived="{{ if .archived }}1{{ else }}0{{ end }}" data-fork="{{ if .fork }}1{{ else }}0{{ end }}"
+        data-license="{{ .license }}" data-match="{{ delimit .matched_by " " }}">
+      <td class="lvr-name"><a href="{{ .html_url }}" target="_blank" rel="noopener">{{ .full_name }}</a>{{ if .archived }} <span class="lvr-pill lvr-skipped">archived</span>{{ end }}</td>
+      <td class="lvr-desc"><div class="lvr-desc-text" title="{{ .description }}">{{ .description }}</div></td>
+      <td>{{ .language | default "—" }}</td>
+      <td class="lvr-num">{{ lang.FormatNumber 0 .stars }}</td>
+      <td class="lvr-date">{{ with .created_at }}{{ dateFormat "2006-01-02" (time .) }}{{ end }}</td>
+      <td class="lvr-date">{{ with $updated }}{{ dateFormat "2006-01-02" (time .) }}{{ end }}</td>
+      <td class="lvr-match">{{ range .matched_by }}<span class="lvr-pill lvr-q">{{ . }}</span> {{ end }}</td>
+    </tr>
+    {{ end }}
+    </tbody>
+  </table>
+  </div>
+  </div>
+  <p class="mt-4 text-sm text-neutral-500 dark:text-neutral-400">Source: GitHub REST search API. "Created" is the repository creation date; "Last updated" is the last push. GitHub returns at most 1,000 results per search, so very broad queries are capped. See <code>README-LABVIEW-REPOS.md</code>.</p>
+  {{ end }}
+</article>
+
+<style>
+.lvr-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin-top:1.5rem;font-size:.9rem;color:rgba(var(--color-neutral-600),1)}
+.dark .lvr-meta{color:rgba(var(--color-neutral-300),1)}
+.lvr-queries{list-style:none;padding:0;margin:.75rem 0 0;font-size:.85rem;color:rgba(var(--color-neutral-600),1)}
+.dark .lvr-queries{color:rgba(var(--color-neutral-400),1)}
+.lvr-queries li{margin:.2rem 0}
+.lvr-note{opacity:.8}
+.lvr-pill{display:inline-block;padding:0 .45rem;border-radius:9999px;font-size:.72rem;line-height:1.35rem;font-weight:600;white-space:nowrap}
+.lvr-ok,.lvr-q{background:rgba(var(--color-primary-100),1);color:rgba(var(--color-primary-800),1)}
+.dark .lvr-ok,.dark .lvr-q{background:rgba(var(--color-primary-900),1);color:rgba(var(--color-primary-200),1)}
+.lvr-skipped,.lvr-error{background:rgba(var(--color-neutral-200),1);color:rgba(var(--color-neutral-700),1)}
+.dark .lvr-skipped,.dark .lvr-error{background:rgba(var(--color-neutral-700),1);color:rgba(var(--color-neutral-200),1)}
+.lvr-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.75rem 1rem;margin:1.25rem 0 .75rem;padding:1rem;border-radius:.5rem;background:rgba(var(--color-neutral-100),1)}
+.dark .lvr-filters{background:rgba(var(--color-neutral-800),1)}
+.lvr-filters label{display:flex;flex-direction:column;font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(var(--color-neutral-600),1)}
+.dark .lvr-filters label{color:rgba(var(--color-neutral-300),1)}
+.lvr-filters input,.lvr-filters select{margin-top:.25rem;padding:.4rem .6rem;border-radius:.375rem;font-size:.9rem;text-transform:none;font-weight:400;border:1px solid rgba(var(--color-neutral-300),1);background:rgba(var(--color-neutral),1);color:rgba(var(--color-neutral-900),1)}
+.dark .lvr-filters input,.dark .lvr-filters select{background:rgba(var(--color-neutral-700),1);border-color:rgba(var(--color-neutral-600),1);color:rgba(var(--color-neutral-100),1)}
+#lvr-q{min-width:16rem}#lvr-stars{width:6rem}#lvr-sort{min-width:12rem}
+.lvr-toggles{display:flex;flex-wrap:nowrap;align-items:center;gap:.75rem 1.15rem;margin-bottom:.2rem}
+.lvr-check{flex-direction:row!important;align-items:center;gap:.45rem;text-transform:none!important;letter-spacing:0!important;font-size:.9rem!important;font-weight:600;cursor:pointer;white-space:nowrap;margin-bottom:.2rem}
+.lvr-check input{margin:0;width:1rem;height:1rem;accent-color:rgba(var(--color-primary-600),1)}
+.lvr-license-wrap{position:relative}
+#lvr-license-btn{display:block;margin-top:.25rem;padding:.4rem .6rem;border-radius:.375rem;font-size:.9rem;font-weight:400;text-transform:none;letter-spacing:0;min-width:12rem;text-align:left;cursor:pointer;border:1px solid rgba(var(--color-neutral-300),1);background:rgba(var(--color-neutral),1);color:rgba(var(--color-neutral-900),1)}
+.dark #lvr-license-btn{background:rgba(var(--color-neutral-700),1);border-color:rgba(var(--color-neutral-600),1);color:rgba(var(--color-neutral-100),1)}
+.lvr-license-panel{position:absolute;z-index:30;top:100%;left:0;margin-top:.25rem;min-width:16rem;max-height:18rem;overflow:auto;padding:.35rem 0;border-radius:.375rem;border:1px solid rgba(var(--color-neutral-300),1);background:rgba(var(--color-neutral),1);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.dark .lvr-license-panel{background:rgba(var(--color-neutral-800),1);border-color:rgba(var(--color-neutral-600),1)}
+.lvr-license-panel label{display:flex;flex-direction:row;align-items:center;gap:.45rem;padding:.28rem .75rem;margin:0;text-transform:none;letter-spacing:0;font-weight:400;font-size:.88rem;cursor:pointer;color:rgba(var(--color-neutral-800),1)}
+.dark .lvr-license-panel label{color:rgba(var(--color-neutral-200),1)}
+.lvr-license-panel label:hover{background:rgba(var(--color-primary-50),1)}
+.dark .lvr-license-panel label:hover{background:rgba(var(--color-neutral-700),.5)}
+.lvr-license-panel input{margin:0;width:.95rem;height:.95rem}
+.lvr-license-count{margin-left:auto;opacity:.65;font-size:.78rem}
+.lvr-count{margin-left:auto;font-size:.9rem;color:rgba(var(--color-neutral-600),1)}
+.dark .lvr-count{color:rgba(var(--color-neutral-300),1)}
+.lvr-wrap{overflow-x:auto;border:1px solid rgba(var(--color-neutral-200),1);border-radius:.5rem}
+.dark .lvr-wrap{border-color:rgba(var(--color-neutral-700),1)}
+.lvr-table{width:100%;border-collapse:collapse;font-size:.88rem;color:rgba(var(--color-neutral-800),1)}
+.dark .lvr-table{color:rgba(var(--color-neutral-200),1)}
+.lvr-table th{position:sticky;top:0;text-align:left;padding:.6rem .75rem;cursor:pointer;user-select:none;white-space:nowrap;background:rgba(var(--color-neutral-100),1);border-bottom:1px solid rgba(var(--color-neutral-300),1)}
+.dark .lvr-table th{background:rgba(var(--color-neutral-800),1);border-color:rgba(var(--color-neutral-600),1)}
+.lvr-table th::after{content:" ↕";opacity:.35}
+.lvr-table th[aria-sort=ascending]::after{content:" ▲";opacity:.9}
+.lvr-table th[aria-sort=descending]::after{content:" ▼";opacity:.9}
+.lvr-table td{padding:.5rem .75rem;vertical-align:top;border-bottom:1px solid rgba(var(--color-neutral-200),1)}
+.dark .lvr-table td{border-color:rgba(var(--color-neutral-700),1)}
+.lvr-table tbody tr:hover{background:rgba(var(--color-primary-50),1)}
+.dark .lvr-table tbody tr:hover{background:rgba(var(--color-neutral-700),.5)}
+.lvr-name a{font-weight:600;color:rgba(var(--color-primary-700),1);text-decoration:none;word-break:break-word}
+.dark .lvr-name a{color:rgba(var(--color-primary-400),1)}
+.lvr-name a:hover{text-decoration:underline}
+.lvr-full{width:min(calc(100vw - 3rem),1400px);position:relative;left:50%;transform:translateX(-50%)}
+.lvr-desc{min-width:18rem;max-width:40rem}
+.lvr-desc-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.lvr-name{min-width:14rem;max-width:20rem}
+.lvr-num,.lvr-date{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lvr-match{white-space:nowrap}
+</style>
+<script>
+(function(){
+  var t=document.getElementById('lvr-table'); if(!t) return;
+  var tb=t.tBodies[0], rows=Array.prototype.slice.call(tb.rows), total=rows.length;
+  var q=document.getElementById('lvr-q'), lang=document.getElementById('lvr-lang'),
+      m=document.getElementById('lvr-match'), st=document.getElementById('lvr-stars'),
+      sortEl=document.getElementById('lvr-sort'), cnt=document.getElementById('lvr-count'),
+      hideArchived=document.getElementById('lvr-hide-archived'),
+      hideForks=document.getElementById('lvr-hide-forks'),
+      licBtn=document.getElementById('lvr-license-btn'),
+      licPanel=document.getElementById('lvr-license-panel');
+  var NI_ORGS={ni:1,nisystemsengineering:1,'labview-dcaf':1,'niveristandadd-ons':1};
+  var topicRe=/labview|vipm|veristand|teststand|daq|actor-framework|national-instruments|webvi|gweb|g-web/;
+  function isNiOrg(owner){
+    var o=(owner||'').toLowerCase();
+    if(NI_ORGS[o]) return true;
+    if(o.indexOf('emerson')>=0) return true;
+    if(o==='nationalinstruments'||o.indexOf('national-instruments')===0) return true;
+    if(o.indexOf('ni-')===0) return true;
+    return false;
+  }
+  function relevance(r){
+    if(r._rel!=null) return r._rel;
+    var d=r.dataset, s=0, mb=' '+(d.match||'')+' ';
+    if(mb.indexOf(' ext-lvproj ')>=0) s+=100;
+    if(mb.indexOf(' ext-vi ')>=0) s+=60;
+    if(mb.indexOf(' repo-search ')>=0) s+=10;
+    if(isNiOrg((d.name||'').split('/')[0])) s+=100;
+    var matches=(d.match||'').trim()? (d.match||'').trim().split(/\s+/) : [];
+    if(matches.length>=2) s+=40;
+    if(d.lang==='LabVIEW') s+=40;
+    var tscore=0;
+    (d.topics||'').split(/\s+/).forEach(function(topic){ if(topic && topicRe.test(topic)) tscore+=8; });
+    s+=Math.min(tscore,24);
+    if(((d.name||'')+' '+(d.desc||'')).indexOf('labview')>=0) s+=15;
+    s+=Math.log( (+d.stars||0) + 1 ) / Math.LN10 * 2;
+    if(d.archived==='1') s-=15;
+    if(d.fork==='1') s-=15;
+    r._rel=s;
+    return s;
+  }
+  function clearHeaderSort(){
+    Array.prototype.forEach.call(t.tHead.rows[0].cells,function(c){c.removeAttribute('aria-sort');});
+  }
+  function dateDesc(a,b,key){
+    var x=a.dataset[key]||'', y=b.dataset[key]||'';
+    if(!x && !y) return 0;
+    if(!x) return 1;
+    if(!y) return -1;
+    return y.localeCompare(x);
+  }
+  function sortBy(mode){
+    rows.sort(function(a,b){
+      if(mode==='relevance'){
+        var d=relevance(b)-relevance(a);
+        if(d) return d;
+        var sd=(+b.dataset.stars)-(+a.dataset.stars);
+        return sd|| (a.dataset.name||'').localeCompare(b.dataset.name||'');
+      }
+      if(mode==='stars'||mode==='forks') return (+b.dataset[mode]||0)-(+a.dataset[mode]||0);
+      return dateDesc(a,b,mode);
+    });
+    rows.forEach(function(r){tb.appendChild(r);});
+    clearHeaderSort();
+    if(mode==='stars'||mode==='forks'||mode==='pushed'||mode==='updated'||mode==='created'){
+      var th=t.querySelector('th[data-key="'+mode+'"]');
+      if(th) th.setAttribute('aria-sort','descending');
+    }
+  }
+  function licenseBucket(spdx){
+    var v=(spdx||'').trim();
+    if(!v || v==='NOASSERTION' || /^other$/i.test(v) || /^none$/i.test(v)) return 'unknown';
+    if(v==='MIT') return 'MIT';
+    if(/^Apache/i.test(v)) return 'Apache-2.0';
+    if(/(^|-)(AGPL|LGPL|GPL)(-|$)/i.test(v) || /^[AL]?GPL/i.test(v)) return 'GPL';
+    if(/^BSD(-|$)/i.test(v) || v==='0BSD') return 'BSD';
+    return v;
+  }
+  function selectedLicenses(){
+    if(!licPanel) return [];
+    return Array.prototype.map.call(licPanel.querySelectorAll('input:checked'), function(cb){ return cb.value; });
+  }
+  function updateLicenseButton(){
+    if(!licBtn) return;
+    var sel=selectedLicenses();
+    if(!sel.length){ licBtn.textContent='Any license'; return; }
+    var labels=sel.map(function(id){
+      var el=licPanel.querySelector('input[value="'+id+'"]');
+      return (el && el.getAttribute('data-label')) || id;
+    });
+    licBtn.textContent=labels.length<=2 ? labels.join(', ') : (labels.length+' licenses');
+  }
+  function buildLicenseFilter(){
+    if(!licPanel) return;
+    var counts={};
+    rows.forEach(function(r){
+      var b=licenseBucket(r.dataset.license);
+      counts[b]=(counts[b]||0)+1;
+    });
+    var fixed=[
+      {id:'MIT', label:'MIT'},
+      {id:'Apache-2.0', label:'Apache-2.0'},
+      {id:'GPL', label:'GPL (any variant)'},
+      {id:'BSD', label:'BSD'}
+    ];
+    var extras=Object.keys(counts).filter(function(id){
+      return id!=='unknown' && !fixed.some(function(f){ return f.id===id; });
+    }).sort(function(a,b){ return a.localeCompare(b); });
+    var items=fixed.filter(function(f){ return counts[f.id]; });
+    if(extras.length && extras.length<=20){
+      extras.forEach(function(id){ items.push({id:id, label:id}); });
+    } else if(extras.length){
+      var n=0; extras.forEach(function(id){ n+=counts[id]; });
+      counts['other-known']=n;
+      items.push({id:'other-known', label:'Other'});
+      // remap those SPDX ids to other-known when filtering
+      extras.forEach(function(id){ counts[id]=counts[id]; });
+      buildLicenseFilter._extraGroup=extras;
+    }
+    if(counts['unknown']) items.push({id:'unknown', label:'Unlicensed / Unknown'});
+    licPanel.innerHTML='';
+    items.forEach(function(item){
+      var lab=document.createElement('label');
+      var cb=document.createElement('input');
+      cb.type='checkbox'; cb.value=item.id; cb.setAttribute('data-label', item.label);
+      var name=document.createElement('span'); name.textContent=item.label;
+      var c=document.createElement('span'); c.className='lvr-license-count'; c.textContent=(counts[item.id]||0).toLocaleString();
+      lab.appendChild(cb); lab.appendChild(name); lab.appendChild(c);
+      licPanel.appendChild(lab);
+      cb.addEventListener('change', function(){
+        updateLicenseButton();
+        apply();
+        scheduleAnalytics(true);
+      });
+    });
+    updateLicenseButton();
+  }
+  function rowLicenseBucket(d){
+    var b=licenseBucket(d.license);
+    var extras=buildLicenseFilter._extraGroup;
+    if(extras && extras.indexOf(b)>=0) return 'other-known';
+    return b;
+  }
+  function apply(){
+    var s=q.value.trim().toLowerCase(), l=lang.value, mm=m.value, min=parseInt(st.value,10)||0, n=0;
+    var licSel=selectedLicenses();
+    rows.forEach(function(r){
+      var d=r.dataset, ok=true;
+      if(s && (d.name+' '+d.desc+' '+d.topics).indexOf(s)<0) ok=false;
+      if(ok && l){ if(l==='__none'?d.lang!=='':d.lang!==l) ok=false; }
+      if(ok && mm && (' '+d.match+' ').indexOf(' '+mm+' ')<0) ok=false;
+      if(ok && (+d.stars)<min) ok=false;
+      if(ok && licSel.length && licSel.indexOf(rowLicenseBucket(d))<0) ok=false;
+      if(ok && hideArchived && hideArchived.checked && d.archived==='1') ok=false;
+      if(ok && hideForks && hideForks.checked && d.fork==='1') ok=false;
+      r.hidden=!ok; if(ok) n++;
+    });
+    cnt.textContent='Showing '+n.toLocaleString()+' of '+total.toLocaleString();
+  }
+  var analyticsEndpoint={{ (default "" .Site.Params.reposAnalyticsEndpoint) | jsonify | safeJS }};
+  var analyticsReady=false, analyticsTimer=null, lastAnalyticsBody='';
+  function currentFilters(){
+    return 'lang='+(lang.value||'')
+      +';match='+(m.value||'')
+      +';min_stars='+(parseInt(st.value,10)||0)
+      +';license='+selectedLicenses().join(',')
+      +';hide_archived='+(hideArchived && hideArchived.checked?'1':'0')
+      +';hide_forks='+(hideForks && hideForks.checked?'1':'0');
+  }
+  function currentSort(){
+    var th=t.querySelector('th[aria-sort]');
+    if(th && th.dataset.key){
+      var dir=th.getAttribute('aria-sort')==='ascending'?'asc':'desc';
+      return th.dataset.key+':'+dir;
+    }
+    var mode=sortEl.value||'relevance';
+    return mode==='relevance'?'relevance':mode+':desc';
+  }
+  function visibleCount(){
+    var n=0; rows.forEach(function(r){ if(!r.hidden) n++; }); return n;
+  }
+  function sendAnalytics(){
+    if(!analyticsReady || !analyticsEndpoint) return;
+    var payload={
+      q:(q.value||'').trim().toLowerCase().slice(0,100),
+      filters:currentFilters(),
+      sort:currentSort(),
+      results:visibleCount(),
+      page:'/labview-repos/'
+    };
+    var body=JSON.stringify(payload);
+    if(body===lastAnalyticsBody) return;
+    lastAnalyticsBody=body;
+    try{
+      if(navigator.sendBeacon){
+        navigator.sendBeacon(analyticsEndpoint, new Blob([body],{type:'text/plain'}));
+      } else if(window.fetch){
+        fetch(analyticsEndpoint,{method:'POST',body:body,headers:{'Content-Type':'text/plain'},keepalive:true,credentials:'omit',mode:'cors'}).catch(function(){});
+      }
+    }catch(err){}
+  }
+  function scheduleAnalytics(immediate){
+    if(!analyticsReady || !analyticsEndpoint) return;
+    if(analyticsTimer){ clearTimeout(analyticsTimer); analyticsTimer=null; }
+    if(immediate) sendAnalytics();
+    else analyticsTimer=setTimeout(sendAnalytics,700);
+  }
+  [q,lang,m,st].forEach(function(el){
+    el.addEventListener('input',function(){
+      apply();
+      scheduleAnalytics(el!==q && el!==st);
+    });
+    el.addEventListener('change',function(){
+      apply();
+      scheduleAnalytics(true);
+    });
+  });
+  q.addEventListener('blur',function(){ scheduleAnalytics(true); });
+  sortEl.addEventListener('change',function(){ sortBy(sortEl.value); scheduleAnalytics(true); });
+  if(hideArchived) hideArchived.addEventListener('change',function(){ apply(); scheduleAnalytics(true); });
+  if(hideForks) hideForks.addEventListener('change',function(){ apply(); scheduleAnalytics(true); });
+  if(licBtn && licPanel){
+    licBtn.addEventListener('click',function(e){
+      e.stopPropagation();
+      var open=licPanel.hidden;
+      licPanel.hidden=!open;
+      licBtn.setAttribute('aria-expanded', open?'true':'false');
+    });
+    document.addEventListener('click',function(){
+      if(!licPanel.hidden){ licPanel.hidden=true; licBtn.setAttribute('aria-expanded','false'); }
+    });
+    licPanel.addEventListener('click',function(e){ e.stopPropagation(); });
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Escape' && !licPanel.hidden){ licPanel.hidden=true; licBtn.setAttribute('aria-expanded','false'); }
+    });
+  }
+  Array.prototype.forEach.call(t.tHead.rows[0].cells,function(th){
+    th.tabIndex=0;
+    function sort(){
+      var key=th.dataset.key, num=th.dataset.type==='num',
+          dir=th.getAttribute('aria-sort')==='ascending'?'descending':(th.getAttribute('aria-sort')==='descending'?'ascending':(num||key==='pushed'||key==='updated'||key==='created'?'descending':'ascending'));
+      clearHeaderSort();
+      th.setAttribute('aria-sort',dir);
+      var sign=dir==='ascending'?1:-1;
+      rows.sort(function(a,b){
+        if(!num && (key==='pushed'||key==='updated'||key==='created')){
+          var cmp=dateDesc(a,b,key);
+          return sign<0?cmp:-cmp;
+        }
+        var x=a.dataset[key]||'', y=b.dataset[key]||'';
+        if(num) return sign*((+x)-(+y));
+        return sign*x.localeCompare(y);
+      });
+      rows.forEach(function(r){tb.appendChild(r);});
+      if(key==='stars'||key==='forks'||key==='pushed'||key==='updated'||key==='created'){
+        if(dir==='descending') sortEl.value=key;
+      }
+    }
+    th.addEventListener('click',function(){ sort(); scheduleAnalytics(true); });
+    th.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();sort();scheduleAnalytics(true);}});
+  });
+  buildLicenseFilter();
+  var initialSort=sortEl.value||'relevance';
+  try{
+    var qs=new URLSearchParams(location.search).get('sort');
+    if(qs && sortEl.querySelector('option[value="'+qs+'"]')){ sortEl.value=qs; initialSort=qs; }
+  }catch(err){}
+  sortBy(initialSort);
+  apply();
+  analyticsReady=true;
+})();
+</script>
+{{ end }}

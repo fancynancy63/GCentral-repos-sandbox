@@ -1,0 +1,17 @@
+# GCentral LabVIEW Repos search analytics Worker
+# Build-only copy. Do not run `wrangler login` or `wrangler deploy` from this machine.
+# Deploy later from a machine where Nancy has signed in to the GCentral Cloudflare account.
+
+name = "gcentral-repos-analytics"
+main = "src/index.js"
+compatibility_date = "2026-12-06"
+
+# Route is commented until deploy. After wrangler login, uncomment and confirm the zone.
+# Use a workers.dev URL first if you want to test before attaching the custom route.
+# routes = [
+#   { pattern = "gcentral.org/api/repos-event*", zone_name = "gcentral.org" }
+# ]
+
+[[analytics_engine_datasets]]
+binding = "REPOS_SEARCH"
+dataset = "gcentral_repos_search"

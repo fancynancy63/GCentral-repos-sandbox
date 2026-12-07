@@ -1,0 +1,23 @@
+# Project files
+*.lvlps
+*.aliases
+NXG WebApp/GCentral Indexer POC/Builds/*
+NXG WebApp/GCentral Indexer POC/.cache/*
+*.lvcompile
+*.lvindexcache
+
+# Hugo generated files
+resources/_gen/*
+public/*
+
+# Sandbox / local tooling
+.hugo_build.lock
+node_modules/
+__pycache__/
+*.pyc
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+*.log
